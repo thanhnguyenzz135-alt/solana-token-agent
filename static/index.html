@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solana Token Due-Diligence Agent</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;background:#0b0e14;color:#e6e6e6}
+  h1{font-size:1.5rem} .sub{color:#9aa4b2}
+  .row{display:flex;gap:.5rem;margin:1rem 0}
+  input{flex:1;padding:.7rem;border-radius:8px;border:1px solid #333;background:#141a24;color:#fff;font-family:monospace}
+  button{padding:.7rem 1.2rem;border:0;border-radius:8px;background:#14f195;color:#000;font-weight:600;cursor:pointer}
+  .card{background:#141a24;border:1px solid #232b38;border-radius:12px;padding:1rem;margin:1rem 0}
+  .score{font-size:2.2rem;font-weight:700}
+  .flag{padding:.5rem .8rem;border-radius:8px;margin:.4rem 0;background:#1a2230}
+  .critical{border-left:4px solid #ff4d4d}.high{border-left:4px solid #ff9f43}
+  .medium{border-left:4px solid #ffd32a}.info{border-left:4px solid #54a0ff}
+  table{width:100%;border-collapse:collapse;font-size:.9rem}
+  td,th{padding:.35rem .5rem;border-bottom:1px solid #232b38;text-align:left;font-family:monospace;word-break:break-all}
+  a{color:#14f195}.warn{color:#ffd32a}.err{color:#ff6b6b}
+  .examples button{background:#232b38;color:#e6e6e6;font-weight:400;padding:.4rem .7rem}
+</style>
+</head>
+<body>
+<h1>🔎 Solana Token Due-Diligence Agent</h1>
+<p class="sub">Paste a Solana token mint (or wallet) address. The agent reads Solana
+mainnet RPC + CoinGecko and returns a sourced risk brief. Read-only — no trading, no custody.</p>
+<div class="row">
+  <input id="addr" placeholder="Token mint address, e.g. EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v (USDC)">
+  <button id="go">Analyze</button>
+</div>
+<div class="examples">
+  Try:
+  <button data-a="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v">USDC</button>
+  <button data-a="Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB">USDT</button>
+  <button data-a="So11111111111111111111111111111111111111112">Wrapped SOL</button>
+</div>
+<div id="out"></div>
+<script>
+const out=document.getElementById('out'),input=document.getElementById('addr');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function analyze(addr){
+  out.innerHTML='<div class="card">Agent is reading mainnet + CoinGecko…</div>';
+  try{
+    const r=await fetch('/api/analyze?address='+encodeURIComponent(addr));
+    const d=await r.json();
+    if(!r.ok){out.innerHTML='<div class="card err">'+esc(d.error||'error')+'</div>';return;}
+    const risk=d.risk,oc=d.onchain,mk=d.market;
+    let h='<div class="card"><div class="score">'+(risk.risk_score??'—')+
+      '<span style="font-size:1rem">/100 risk</span></div><b>'+esc(risk.verdict)+'</b>'+
+      '<p>'+esc(d.agent_summary)+'</p>';
+    if(mk.sample_data)h+='<p class="warn">⚠ '+(esc(mk.note||'Sample market data'))+'</p>';
+    h+='</div><div class="card"><h3>Risk flags</h3>';
+    h+=risk.flags.length?risk.flags.map(f=>'<div class="flag '+esc(f.level)+'"><b>'+
+      esc(f.level.toUpperCase())+' · '+esc(f.title)+'</b> (+'+f.points+')<br>'+esc(f.detail)+'</div>').join('')
+      :'<p>No flags.</p>';
+    h+='</div><div class="card"><h3>On-chain (Solana mainnet RPC)</h3><table>';
+    const rows=[['Kind',d.kind],['Owner program',oc.owner_program],
+      ['Supply',oc.supply_ui],['Decimals',oc.decimals],
+      ['Mint authority',oc.mint_authority_present?'ACTIVE ⚠':'revoked'],
+      ['Freeze authority',oc.freeze_authority_present?'ACTIVE ⚠':'revoked'],
+      ['SOL balance',oc.sol_balance],['Recent signatures',oc.recent_signatures],
+      ['Latest signature',oc.latest_signature]];
+    h+=rows.filter(r=>r[1]!==undefined&&r[1]!==null)
+      .map(r=>'<tr><th>'+esc(r[0])+'</th><td>'+esc(r[1])+'</td></tr>').join('');
+    h+='</table>';
+    if(oc.largest_holders&&oc.largest_holders.length){
+      h+='<h4>Largest holders</h4><table><tr><th>Account</th><th>Amount</th><th>% supply</th></tr>'+
+        oc.largest_holders.map(x=>'<tr><td>'+esc(x.address)+'</td><td>'+esc(x.ui_amount)+
+        '</td><td>'+esc(x.pct_of_supply)+'%</td></tr>').join('')+'</table>';
+    }
+    h+='</div><div class="card"><h3>Market (CoinGecko'+(mk.sample_data?' — SAMPLE':'')+')</h3><table>'+
+      [['Name',mk.name],['Symbol',mk.symbol],['Price USD',mk.price_usd],
+       ['Market cap USD',mk.market_cap_usd],['24h volume USD',mk.volume_24h_usd],
+       ['24h change %',mk.price_change_24h_pct]]
+      .filter(r=>r[1]!==undefined&&r[1]!==null)
+      .map(r=>'<tr><th>'+esc(r[0])+'</th><td>'+esc(r[1])+'</td></tr>').join('')+'</table></div>';
+    h+='<div class="card"><h3>Sources</h3>'+d.sources.map(s=>
+      '<div><a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.label)+'</a></div>').join('')+
+      '<p class="sub">'+esc(d.disclaimer)+'</p></div>';
+    out.innerHTML=h;
+  }catch(e){out.innerHTML='<div class="card err">'+esc(e)+'</div>';}
+}
+document.getElementById('go').onclick=()=>analyze(input.value.trim());
+input.addEventListener('keydown',e=>{if(e.key==='Enter')analyze(input.value.trim());});
+document.querySelectorAll('.examples button').forEach(b=>b.onclick=()=>{input.value=b.dataset.a;analyze(b.dataset.a);});
+</script>
+</body>
+</html>
