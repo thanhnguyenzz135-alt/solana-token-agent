@@ -3,8 +3,9 @@
 Read-only research tool. No trading, no custody, no private keys.
 Data sources:
   - Solana mainnet JSON-RPC (public endpoint by default)
-  - CoinGecko API (demo key via COINGECKO_API_KEY env var; without a key or
-    on API failure the market section falls back to clearly-labeled sample data)
+  - CoinGecko API (Analyst/pro key via COINGECKO_PRO_API_KEY, or demo key via
+    COINGECKO_API_KEY; without a key or on API failure the market section
+    falls back to clearly-labeled sample data)
 """
 from __future__ import annotations
 
@@ -18,7 +19,18 @@ import urllib.request
 
 SOLANA_RPC_URL = os.environ.get("SOLANA_RPC_URL", "https://api.mainnet-beta.solana.com")
 COINGECKO_API_KEY = os.environ.get("COINGECKO_API_KEY", "")
-COINGECKO_BASE = "https://api.coingecko.com/api/v3"
+COINGECKO_PRO_API_KEY = os.environ.get("COINGECKO_PRO_API_KEY", "")
+# Analyst/pro keys use the pro host + x-cg-pro-api-key header; demo keys use
+# the public host + x-cg-demo-api-key. Mixing them up silently fails.
+if COINGECKO_PRO_API_KEY:
+    COINGECKO_BASE = "https://pro-api.coingecko.com/api/v3"
+    COINGECKO_HEADERS = {"x-cg-pro-api-key": COINGECKO_PRO_API_KEY}
+elif COINGECKO_API_KEY:
+    COINGECKO_BASE = "https://api.coingecko.com/api/v3"
+    COINGECKO_HEADERS = {"x-cg-demo-api-key": COINGECKO_API_KEY}
+else:
+    COINGECKO_BASE = "https://api.coingecko.com/api/v3"
+    COINGECKO_HEADERS = {}
 
 TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
 TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
@@ -185,9 +197,7 @@ SAMPLE_MARKET = {
 def fetch_market(mint: str) -> dict:
     """CoinGecko market data for a Solana contract address."""
     url = f"{COINGECKO_BASE}/coins/solana/contract/{mint}"
-    headers = {}
-    if COINGECKO_API_KEY:
-        headers["x-cg-demo-api-key"] = COINGECKO_API_KEY
+    headers = dict(COINGECKO_HEADERS)
     try:
         data = _http_json(url, headers=headers)
     except (urllib.error.URLError, ValueError, TimeoutError,

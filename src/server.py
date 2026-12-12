@@ -24,7 +24,7 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         if parsed.path == "/api/health":
             return self._send(200, {"ok": True,
-                                    "coingecko_key_set": bool(agent.COINGECKO_API_KEY),
+                                    "coingecko_key_set": bool(agent.COINGECKO_HEADERS),
                                     "rpc": agent.SOLANA_RPC_URL})
         if parsed.path == "/api/analyze":
             addr = (parse_qs(parsed.query).get("address") or [""])[0].strip()

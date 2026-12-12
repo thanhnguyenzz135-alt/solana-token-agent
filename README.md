@@ -33,7 +33,7 @@ Requires Python 3.10+. **Zero dependencies** (stdlib only).
 
 ```bash
 cd solana-token-agent
-export COINGECKO_API_KEY=your_demo_key   # optional but recommended
+export COINGECKO_PRO_API_KEY=your_analyst_key  # hackathon key; or COINGECKO_API_KEY=your_demo_key
 # export SOLANA_RPC_URL=https://your-rpc   # optional, defaults to public mainnet RPC
 python3 src/server.py 8000
 # open http://127.0.0.1:8000
@@ -77,3 +77,33 @@ tests/test_risk.py unit tests
 
 Research aid only, not financial advice. A low score is not a safety
 guarantee. Always verify independently before acting.
+
+## How CoinGecko API is used
+
+The agent calls CoinGecko's contract endpoint for Solana tokens
+(`GET /coins/solana/contract/{mint}`) to fetch price, market cap, 24h
+volume and 24h change. With a hackathon Analyst key it uses the pro host
+`https://pro-api.coingecko.com/api/v3` with the `x-cg-pro-api-key` header
+(env var `COINGECKO_PRO_API_KEY`); a free demo key uses the public host
+with `x-cg-demo-api-key` (`COINGECKO_API_KEY`). Copy `.env.example` to
+`.env` and fill in your own key — never commit real keys. Market data
+feeds the risk flags (tiny market cap, illiquidity, extreme moves); if no
+key is configured, the brief falls back to clearly labeled sample data.
+
+## How Solana is used
+
+All on-chain data comes from Solana mainnet JSON-RPC (read-only):
+`getAccountInfo` with manual SPL mint parsing for supply, decimals and
+mint/freeze authority, `getTokenSupply`, `getTokenLargestAccounts` for
+holder concentration, and `getSignaturesForAddress` for recent activity.
+Wallet addresses use `getBalance` + `getTokenAccountsByOwner` for a
+holdings summary. No wallet connection, signing, or transactions — the
+agent never touches private keys. Set `SOLANA_RPC_URL` to use your own
+RPC endpoint.
+
+## Attribution
+
+Market data provided by [CoinGecko](https://www.coingecko.com).
+On-chain data via Solana mainnet RPC; explorer links to
+[Solscan](https://solscan.io). Built for the Superteam Earn × CoinGecko
+"Long Tail: AI Agents" hackathon.
